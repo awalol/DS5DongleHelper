@@ -12,6 +12,7 @@ class Program
     private static WasapiCapture capture;
     private static Audio audio = new Audio();
     private static USB usb = new USB();
+    private static byte k = 0;
     
     private static void InitLogger(bool verbose = false)
     {
@@ -32,25 +33,27 @@ class Program
 
     static void WinmmCallback(uint id, uint msg, IntPtr user, IntPtr dw1, IntPtr dw2)
     {
-        var buffer = new byte[7680];
-        var size = audio.GetBufferedWaveProvider().Read(buffer, 0, buffer.Length);
-        // 每帧 16 bytes（4ch × 4 bytes）
-        int frames = size / 16;
-        float[] samples = new float[frames * 2];
-        for (int i = 0; i < frames; i++)
+        if (++k % 16 == 0)
         {
-            int baseOffset = i * 16;
-            samples[i * 2] = BitConverter.ToSingle(buffer, baseOffset);
-            samples[i * 2 + 1] = BitConverter.ToSingle(buffer, baseOffset + 4);
+            return;
         }
 
-        var encodedAudio = new byte[204]; // 留出四位 可能后面需要加crc32
-        var length = audio.GetOpusEncoder().Encode(samples,
-            480,
-            encodedAudio,
-            200
-        );
-        usb.Write(encodedAudio);
+        var sendData = new byte[264];
+        audio.GetAudioBuffer().Read(sendData, 0, 200);
+        for (int i = 0; i < 64; i++)
+        {
+            var hapticsSample = new float[1];
+            audio.GetResampler().Read(hapticsSample, 0, 1);
+            sendData[200 + i] = (byte)Math.Clamp(hapticsSample[0] * 127 * 2, -128, 127);
+        }
+        try
+        {
+            usb.Write(sendData);
+        }
+        catch (Exception e)
+        {
+            logger.ZLogError($"{e.Message}");
+        }
     }
 
     public static int Main(string[] args)
@@ -62,9 +65,9 @@ class Program
         
         audio.StartCapture();
         winmm.Start(10, WinmmCallback);
-        /*var sw = Stopwatch.StartNew();
+        // var sw = Stopwatch.StartNew();
 
-        while (true)
+        /*while (true)
         {
             if (sw.ElapsedTicks < 9 * TimeSpan.TicksPerMillisecond)
             {

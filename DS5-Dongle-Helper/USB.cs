@@ -9,7 +9,7 @@ public class USB
     UsbEndpointWriter writer;
     public void InitUSB()
     {
-        var finder = new UsbDeviceFinder(0x054C, 0x0DF2);
+        var finder = new UsbDeviceFinder(0x054C, 0x0CE6);
         var device = UsbDevice.OpenUsbDevice(finder);
         if (device == null)
         {
