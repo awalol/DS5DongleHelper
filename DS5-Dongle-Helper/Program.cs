@@ -1,6 +1,5 @@
 ﻿// See https://aka.ms/new-console-template for more information
 
-using System.Diagnostics;
 using DS5_Dongle_Helper;
 using Microsoft.Extensions.Logging;
 using NAudio.CoreAudioApi;
@@ -12,8 +11,7 @@ class Program
     private static WasapiCapture capture;
     private static Audio audio = new Audio();
     private static USB usb = new USB();
-    private static byte k = 0;
-    
+
     private static void InitLogger(bool verbose = false)
     {
         var factory = LoggerFactory.Create(logging =>
@@ -23,7 +21,7 @@ class Program
             logging.AddZLoggerConsole();
             logging.AddZLoggerFile("log.txt");
         });
-        
+
         logger = factory.CreateLogger("Program");
         if (verbose)
         {
@@ -31,21 +29,18 @@ class Program
         }
     }
 
+    private static byte k = 0;
+    
     static void WinmmCallback(uint id, uint msg, IntPtr user, IntPtr dw1, IntPtr dw2)
     {
-        if (++k % 16 == 0)
+        if (audio.GetAudioBuffer().BufferedBytes < 512 * 2 * 4)
         {
             return;
         }
-
-        var sendData = new byte[264];
-        audio.GetAudioBuffer().Read(sendData, 0, 200);
-        for (int i = 0; i < 64; i++)
-        {
-            var hapticsSample = new float[1];
-            audio.GetResampler().Read(hapticsSample, 0, 1);
-            sendData[200 + i] = (byte)Math.Clamp(hapticsSample[0] * 127 * 2, -128, 127);
-        }
+        var audioRaw = new float[480 * 2];
+        audio.GetResampler().Read(audioRaw, 0, audioRaw.Length);
+        var sendData = new byte[200];
+        audio.GetOpusEncoder().Encode(audioRaw, 480, sendData, 200);
         try
         {
             usb.Write(sendData);
@@ -62,7 +57,7 @@ class Program
         InitLogger(true);
         audio.InitAudioCapture();
         usb.InitUSB();
-        
+
         audio.StartCapture();
         winmm.Start(10, WinmmCallback);
         // var sw = Stopwatch.StartNew();
@@ -80,7 +75,7 @@ class Program
         Console.ReadLine();
         audio.GetCapture().StopRecording();
         usb.Dispose();
-        
+
         return 0;
     }
 }
